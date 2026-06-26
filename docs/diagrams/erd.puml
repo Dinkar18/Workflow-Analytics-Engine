@@ -1,0 +1,45 @@
+@startuml WAE_ERD
+!theme plain
+skinparam linetype ortho
+
+entity "users" as users {
+    * id : BIGSERIAL <<PK>>
+    --
+    * email : VARCHAR(255) <<UNIQUE>>
+    * password : VARCHAR(255)
+    * role : VARCHAR(20) [USER, ADMIN]
+    * created_at : TIMESTAMP
+}
+
+entity "workflows" as workflows {
+    * id : BIGSERIAL <<PK>>
+    --
+    * workflow_id : VARCHAR(36) <<UNIQUE>>
+    * user_id : BIGINT <<FK>>
+    * title : VARCHAR(255)
+      description : TEXT
+    * status : VARCHAR(20) [PENDING, RUNNING, COMPLETED, FAILED, RETRYING]
+    * created_at : TIMESTAMP
+    * updated_at : TIMESTAMP
+    * version : INTEGER
+}
+
+entity "workflow_tasks" as tasks {
+    * id : BIGSERIAL <<PK>>
+    --
+    * task_id : VARCHAR(36) <<UNIQUE>>
+    * workflow_id : BIGINT <<FK>>
+    * status : VARCHAR(20) [PENDING, RUNNING, COMPLETED, FAILED, RETRYING]
+    * retry_count : INTEGER [default: 0]
+    * max_retries : INTEGER [default: 3]
+      execution_time : BIGINT (ms)
+      error_message : TEXT
+      started_at : TIMESTAMP
+      completed_at : TIMESTAMP
+    * created_at : TIMESTAMP
+}
+
+users ||--o{ workflows : "creates"
+workflows ||--o{ tasks : "has"
+
+@enduml

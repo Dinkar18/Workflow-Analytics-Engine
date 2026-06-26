@@ -1,0 +1,90 @@
+@startuml WAE_Architecture
+!theme plain
+skinparam componentStyle rectangle
+
+title Workflow Analytics Engine - Architecture Diagram
+
+actor "Client\n(Postman/React)" as client
+
+package "API Layer" {
+    [Rate Limit Filter] as ratelimit
+    [JWT Auth Filter] as jwt
+    [REST Controllers] as controllers
+}
+
+package "WAE Application (Modular Monolith)" {
+    package "wae-auth" {
+        [AuthController] as authCtrl
+        [AuthService] as authSvc
+        [JwtService] as jwtSvc
+    }
+
+    package "wae-workflow" {
+        [WorkflowController] as wfCtrl
+        [WorkflowService] as wfSvc
+    }
+
+    package "wae-execution" {
+        [ExecutionService] as execSvc
+        [WorkflowWorker\n(Async ThreadPool)] as worker
+        [RetryHandler\n(Exponential Backoff)] as retry
+        [CircuitBreaker\n(Resilience4j)] as cb
+    }
+
+    package "wae-analytics" {
+        [DashboardController] as dashCtrl
+        [AnalyticsService] as analyticsSvc
+        [EventListener] as listener
+    }
+
+    package "wae-common" {
+        [Events] as events
+        [DTOs] as dtos
+        [Exceptions] as exceptions
+    }
+}
+
+database "PostgreSQL" as pg {
+    [users]
+    [workflows]
+    [workflow_tasks]
+}
+
+database "Redis" as redis {
+    [Cache\n(TTL: 24h)]
+}
+
+' Client flow
+client --> ratelimit
+ratelimit --> jwt
+jwt --> controllers
+
+' Controller routing
+controllers --> authCtrl
+controllers --> wfCtrl
+controllers --> dashCtrl
+
+' Auth flow
+authCtrl --> authSvc
+authSvc --> jwtSvc
+authSvc --> pg
+
+' Workflow flow
+wfCtrl --> wfSvc
+wfSvc --> pg
+wfCtrl --> execSvc
+
+' Execution flow
+execSvc --> worker
+worker --> retry
+retry --> cb
+worker ..> events : publish
+
+' Analytics flow
+dashCtrl --> analyticsSvc
+analyticsSvc --> redis
+analyticsSvc --> pg
+listener ..> events : subscribe
+listener --> analyticsSvc : evict cache
+
+@enduml

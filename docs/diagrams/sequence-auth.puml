@@ -1,0 +1,40 @@
+@startuml WAE_Sequence_Auth
+!theme plain
+title Authentication Flow
+
+actor Client
+participant "RateLimitFilter" as RL
+participant "AuthController" as AC
+participant "AuthService" as AS
+participant "JwtService" as JWT
+database "PostgreSQL" as DB
+
+== Signup ==
+
+Client -> RL: POST /auth/signup\n{email, password}
+RL -> AC: (within rate limit)
+AC -> AS: signup(request)
+AS -> DB: findByEmail(email)
+DB --> AS: null (not exists)
+AS -> AS: BCrypt.encode(password)
+AS -> DB: save(User)
+DB --> AS: User saved
+AS -> JWT: generateToken(user)
+JWT --> AS: token
+AS --> AC: AuthResponse
+AC --> Client: 201 Created\n{token, email, role}
+
+== Login ==
+
+Client -> RL: POST /auth/login\n{email, password}
+RL -> AC: (within rate limit)
+AC -> AS: login(request)
+AS -> DB: findByEmail(email)
+DB --> AS: User
+AS -> AS: BCrypt.matches(raw, hashed)
+AS -> JWT: generateToken(user)
+JWT --> AS: token
+AS --> AC: AuthResponse
+AC --> Client: 200 OK\n{token, email, role}
+
+@enduml

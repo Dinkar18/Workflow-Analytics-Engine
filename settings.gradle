@@ -1,0 +1,8 @@
+rootProject.name = 'wae'
+
+include 'wae-common'
+include 'wae-auth'
+include 'wae-workflow'
+include 'wae-execution'
+include 'wae-analytics'
+include 'wae-app'

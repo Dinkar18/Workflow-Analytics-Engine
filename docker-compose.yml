@@ -1,0 +1,44 @@
+version: '3.8'
+
+services:
+  app:
+    build: .
+    ports:
+      - "8080:8080"
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker
+      - DB_PASSWORD=wae_pass
+      - JWT_SECRET=my-super-secret-key-for-jwt-that-is-at-least-256-bits-long
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://postgres:5432/wae
+      - SPRING_DATASOURCE_USERNAME=wae_user
+      - SPRING_DATASOURCE_PASSWORD=wae_pass
+      - REDIS_HOST=redis
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+
+  postgres:
+    image: postgres:15-alpine
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_DB: wae
+      POSTGRES_USER: wae_user
+      POSTGRES_PASSWORD: wae_pass
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wae_user -d wae"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+
+volumes:
+  pgdata:

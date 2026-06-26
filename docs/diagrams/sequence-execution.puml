@@ -1,0 +1,84 @@
+@startuml WAE_Sequence_Execution
+!theme plain
+title Workflow Execution & Retry Flow
+
+actor Client
+participant "JwtFilter" as JF
+participant "WorkflowController" as WC
+participant "WorkflowService" as WS
+participant "ExecutionService" as ES
+participant "WorkflowWorker\n(Async)" as WW
+participant "CircuitBreaker" as CB
+participant "RetryHandler" as RH
+participant "EventPublisher" as EP
+participant "AnalyticsListener" as AL
+database "PostgreSQL" as DB
+database "Redis" as REDIS
+
+== Execute Workflow ==
+
+Client -> JF: POST /workflow/{id}/execute\nAuthorization: Bearer <token>
+JF -> JF: validate JWT
+JF -> WC: authenticated request
+WC -> WS: getWorkflow(id)
+WS -> DB: findById(id)
+DB --> WS: Workflow (status=PENDING)
+WC -> ES: executeWorkflow(workflowId)
+ES --> WC: (returns immediately)
+WC --> Client: 202 Accepted\n{taskId, status: RUNNING}
+
+... async execution begins ...
+
+ES -> DB: update workflow status=RUNNING
+ES -> DB: create WorkflowTask
+ES ->> WW: submit to thread pool
+activate WW
+
+WW -> EP: publish(ExecutionStartedEvent)
+EP -> AL: onStarted()
+
+WW -> CB: execute(task)
+alt Circuit CLOSED - Normal Execution
+    CB -> CB: process workflow logic
+    CB --> WW: success
+    WW -> DB: task.status=COMPLETED\ntask.executionTime=Xms
+    WW -> DB: workflow.status=COMPLETED
+    WW -> EP: publish(WorkflowCompletedEvent)
+    EP -> AL: onCompleted()
+    AL -> REDIS: evict("dashboard")
+else Circuit CLOSED - Failure (retry available)
+    CB --> WW: exception thrown
+    WW -> RH: handleRetry(task)
+    RH -> DB: task.retryCount++\ntask.status=RETRYING
+    RH -> DB: workflow.status=RETRYING
+
+    loop retry attempts (1s → 2s → 4s backoff)
+        RH -> RH: wait(backoff)
+        RH -> CB: execute(task)
+        alt success
+            CB --> RH: success
+            RH -> DB: task.status=COMPLETED
+            RH -> DB: workflow.status=COMPLETED
+            RH -> EP: publish(WorkflowCompletedEvent)
+        else failure & retries remaining
+            CB --> RH: exception
+            RH -> DB: task.retryCount++
+        end
+    end
+
+    alt max retries exhausted
+        RH -> DB: task.status=FAILED\ntask.errorMessage=...
+        RH -> DB: workflow.status=FAILED
+        RH -> EP: publish(WorkflowFailedEvent)
+        EP -> AL: onFailed()
+        AL -> REDIS: evict("dashboard")
+    end
+else Circuit OPEN - Fast Fail
+    CB --> WW: CircuitBreakerOpenException
+    WW -> DB: task.errorMessage="Circuit breaker open"
+    note right: Wait for circuit to enter HALF_OPEN\nbefore retrying
+end
+
+deactivate WW
+
+@enduml

@@ -1,0 +1,16 @@
+name,region,sales,units,date
+Alice,North,15000,120,2026-06-01
+Bob,South,22000,185,2026-06-01
+Charlie,East,18500,150,2026-06-02
+Diana,West,31000,240,2026-06-02
+Eve,North,12000,95,2026-06-03
+Frank,South,,160,2026-06-03
+Grace,East,27500,210,2026-06-04
+Hank,West,19000,155,2026-06-04
+Ivy,North,35000,280,2026-06-05
+Jack,South,16500,,2026-06-05
+Karen,East,21000,170,2026-06-06
+Leo,West,28000,225,2026-06-06
+Maria,North,14000,110,2026-06-07
+Nick,South,33000,260,2026-06-07
+Olivia,East,17500,140,2026-06-08

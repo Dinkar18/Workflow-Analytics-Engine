@@ -1,0 +1,50 @@
+@startuml WAE_Sequence_Dashboard
+!theme plain
+title Dashboard & Caching Flow
+
+actor Client
+participant "JwtFilter" as JF
+participant "DashboardController" as DC
+participant "AnalyticsService" as AS
+database "Redis" as REDIS
+database "PostgreSQL" as DB
+
+== Dashboard Request (Cache Hit) ==
+
+Client -> JF: GET /dashboard\nAuthorization: Bearer <token>
+JF -> JF: validate JWT + role=ADMIN
+JF -> DC: authenticated request
+DC -> AS: getDashboard()
+AS -> REDIS: get("dashboard::metrics")
+REDIS --> AS: cached DashboardResponse
+AS --> DC: DashboardResponse
+DC --> Client: 200 OK\n{total, completed, failed, avgTime, successRate}
+
+== Dashboard Request (Cache Miss) ==
+
+Client -> JF: GET /dashboard\nAuthorization: Bearer <token>
+JF -> DC: authenticated request
+DC -> AS: getDashboard()
+AS -> REDIS: get("dashboard::metrics")
+REDIS --> AS: null (miss)
+AS -> DB: SELECT COUNT(*) FROM workflows
+AS -> DB: SELECT COUNT(*) WHERE status='COMPLETED'
+AS -> DB: SELECT COUNT(*) WHERE status='FAILED'
+AS -> DB: SELECT AVG(execution_time) FROM workflow_tasks
+DB --> AS: aggregated results
+AS -> AS: compute successRate
+AS -> REDIS: set("dashboard::metrics", response, TTL=24h)
+AS --> DC: DashboardResponse
+DC --> Client: 200 OK
+
+== Cache Invalidation (Event-Driven) ==
+
+participant "ExecutionService" as ES
+participant "EventListener" as EL
+
+ES -> ES: workflow completed/failed
+ES ->> EL: publish(WorkflowCompletedEvent)
+EL -> REDIS: evict("dashboard::metrics")
+note right: Next dashboard request\nwill recompute from DB
+
+@enduml
